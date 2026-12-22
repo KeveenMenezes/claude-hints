@@ -4,14 +4,7 @@ Letter hints for Claude Code's replies, in the style of [flash.nvim](https://git
 [hop.nvim](https://github.com/smoka7/hop.nvim). Every code span, code block and URL in the last reply gets a letter:
 press it to copy, press the capital to open, or insert it at the cursor of the prompt you are writing. No mouse.
 
-```
-⏺ Run [a] ls -la on [s] notes.txt, then:       │ letter copies · CAPITAL opens
-                                               │ a  code   ls -la
-  [d]                                          │ s  code   notes.txt
-  echo hi                                      │ d  block  echo hi
-                                               │ f  url    https://example.com/x
-  See [f] https://example.com/x                │
-```
+![A reply gets letters; one is inserted in the prompt, another copied](docs/demo.gif)
 
 ## Install
 
@@ -38,7 +31,7 @@ with a hooks module), written and tested on Claude Code 2.1.355.
 | `/hints` | The same, as a command; `/hints 3` covers the last 3 replies |
 | `a` | Copies the text exactly: no backticks, no fences |
 | `A` | Opens it (see below) |
-| `.` then `a` | Inserts it in the prompt, at the cursor |
+| `.` then `a` | Inserts it in the prompt, at the cursor; the labels read `[+a]` meanwhile |
 | `backspace` | Takes back a `.` or the first of two letters |
 | `esc` | Cancels |
 
@@ -94,6 +87,8 @@ The text comes from a model, so the mod treats it as untrusted:
 ## Limitations
 
 - Terminal only. The labels are drawn over the reply; the saved message and `/copy` stay as they were.
+- A list of the hints opens beside the reply when the terminal is wide enough (144 columns for the shortcut). In a
+  narrower one the labels in the reply are all there is, and the keys work the same.
 - The shortcut works from the prompt, not while a dialog is open.
 - Tested on macOS. Linux and Windows have defaults (`xdg-open`, `rundll32`) covered only by unit tests.
 - Mods are new, and their API can change between Claude Code releases.

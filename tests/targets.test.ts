@@ -75,5 +75,6 @@ describe('annotate', () => {
       { label: 'sa', kind: 'code', text: 'x' },
     ] as const
     expect(annotate('`ls` `x`', hints, 's')).toBe('`ls` `[sa] x`')
+    expect(annotate('`x`', hints, '', true)).toBe('`[+sa] x`')
   })
 })

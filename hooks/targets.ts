@@ -211,11 +211,12 @@ export function hintsOf(replies: readonly string[]): Hint[] {
     .map(([text, kind], i) => ({ label: names[i]!, kind, text }))
 }
 
-/** The markdown with each hint's label drawn in it. */
+/** The markdown with each hint's label drawn in it: `[a]`, or `[+a]` to insert. */
 export function annotate(
   markdown: string,
   hints: readonly Hint[],
   typed = '',
+  isInserting = false,
 ): string {
   const labelOf = new Map(hints.map(hint => [hint.text, hint.label]))
   const spans = scan(markdown).sort((a, b) => b.at - a.at)
@@ -225,7 +226,7 @@ export function annotate(
     const label = labelOf.get(text)
     if (label === undefined || !label.startsWith(typed)) continue
 
-    const tag = `[${label}]`
+    const tag = `[${isInserting ? '+' : ''}${label}]`
     // Inside a code span the label shares its color and can break no markdown.
     const mark =
       kind === 'code'

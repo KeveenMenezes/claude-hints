@@ -220,7 +220,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const { hints, sources, typed } = await read($, view)
+    const { hints, sources, typed, isInserting } = await read($, view)
     const block = e.props.text.trim()
     if (hints.length === 0 || !sources.some(one => one.includes(block))) {
       return next(e)
@@ -228,7 +228,10 @@ export const register: Register = (on, options) => {
 
     return next({
       ...e,
-      props: { ...e.props, text: annotate(e.props.text, hints, typed) },
+      props: {
+        ...e.props,
+        text: annotate(e.props.text, hints, typed, isInserting),
+      },
     })
   })
 
