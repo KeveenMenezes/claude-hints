@@ -29,8 +29,8 @@ with a hooks module), written and tested on Claude Code 2.1.355.
 | --- | --- |
 | `ctrl+x j` | Shows the hints of the last reply and keeps your draft |
 | `/hints` | The same, as a command; `/hints 3` covers the last 3 replies |
-| `a` | Copies the text exactly: no backticks, no fences |
-| `A` | Opens it (see below) |
+| a letter, `a` | Copies the text exactly: no backticks, no fences |
+| `shift` and the letter, `A` | Opens it (see below) |
 | `.` then `a` | Inserts it in the prompt, at the cursor; the labels read `+a` meanwhile |
 | `?` | Lists the hints above the prompt, for a reply longer than the screen; again to hide |
 | `backspace` | Takes back a `.` or the first of two letters |

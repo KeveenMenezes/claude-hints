@@ -278,8 +278,14 @@ export const register: Register = (on, options) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const room = Math.max(10, e.props.bodyColumns - 16)
     const keys = isInserting
-      ? 'letter inserts · backspace back · esc'
-      : 'a copies · A opens · .a inserts · ? list · esc'
+      ? [['letter', 'insert'], ['backspace', 'back'], ['esc', 'cancel']]
+      : [
+          ['letter', 'copy'],
+          ['shift+letter', 'open'],
+          ['. then letter', 'insert'],
+          ['?', isListing ? 'hide list' : 'list'],
+          ['esc', 'cancel'],
+        ]
 
     return (
       <Box flexDirection="column">
@@ -299,7 +305,14 @@ export const register: Register = (on, options) => {
           <Text backgroundColor={labelColor} color="inverseText" bold>
             {isInserting ? ' INSERT ' : ' HINTS '}
           </Text>
-          <Text dimColor>{` ${typed ? `${typed}… · ` : ''}${keys}`}</Text>
+          {typed ? <Text bold>{` ${typed}…`}</Text> : null}
+          {keys.map(([key, does], i) => (
+            <Text>
+              <Text dimColor>{i > 0 ? ' · ' : ' '}</Text>
+              <Text bold>{key}</Text>
+              <Text dimColor>{` ${does}`}</Text>
+            </Text>
+          ))}
         </Text>
       </Box>
     )

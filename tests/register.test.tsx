@@ -73,6 +73,7 @@ test('labels the last reply alone and says the keys', async ($, on) => {
   await run($)
   const band = await $.ui.mount(BAND)
   expect(await band.find({ type: 'Text', text: /HINTS/ })).toBeTruthy()
+  expect(await band.find({ type: 'Text', text: 'shift+letter' })).toBeTruthy()
   expect(await band.findAll({ type: 'Button' })).toHaveLength(0)
   const last = await reply($, REPLY)
   for (const tag of ['a', 's', 'd']) {
