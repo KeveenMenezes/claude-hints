@@ -1,0 +1,49 @@
+{
+  "name": "reply-hints",
+  "version": "0.1.0",
+  "description": "flash.nvim-style letter hints for Claude's replies: press a letter to copy, open or insert any code span, code block or URL.",
+  "author": { "name": "Keveen Menezes", "url": "https://github.com/KeveenMenezes" },
+  "homepage": "https://github.com/KeveenMenezes/claude-hints",
+  "repository": "https://github.com/KeveenMenezes/claude-hints",
+  "license": "MIT",
+  "keywords": ["hints", "keyboard", "clipboard", "flash", "hop", "mod"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "shortcut": {
+      "type": "string",
+      "title": "Shortcut",
+      "description": "Key that shows the hints from the prompt, keeping your draft. A ctrl+x chord ending in a letter works best. Empty turns it off.",
+      "default": "ctrl+x j"
+    },
+    "openUrl": {
+      "type": "string",
+      "title": "Open a URL with",
+      "description": "Command; {url} is the address. Empty uses the system browser.",
+      "default": ""
+    },
+    "openFile": {
+      "type": "string",
+      "title": "Open a file with",
+      "description": "Command; {path} is the absolute path, {line} the line (1 when none is given). Empty uses $VISUAL or $EDITOR when it can.",
+      "default": ""
+    },
+    "openPullRequest": {
+      "type": "string",
+      "title": "Open a pull request with",
+      "description": "Command; {repo} is owner/name, {number} the number, {url} the address. Empty opens the URL.",
+      "default": ""
+    },
+    "openRun": {
+      "type": "string",
+      "title": "Open an Actions run with",
+      "description": "Command; {repo}, {id} and {url}. Empty opens the URL.",
+      "default": ""
+    },
+    "workItemUrl": {
+      "type": "string",
+      "title": "Work item URL",
+      "description": "Address for AB#123 references; {id} is the number. Empty turns them off.",
+      "default": ""
+    }
+  }
+}

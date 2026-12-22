@@ -1,0 +1,6 @@
+{
+  "name": "reply-hints",
+  "description": "Letter hints for Claude's replies: copy, open or insert with one key.",
+  "owner": { "name": "Keveen Menezes" },
+  "plugins": [{ "name": "reply-hints", "source": "./" }]
+}
