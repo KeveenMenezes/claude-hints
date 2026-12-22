@@ -1,8 +1,8 @@
 /** What a hint's text refers to. */
 export type Reference =
   | { kind: 'url'; url: string }
-  | { kind: 'pullRequest'; repo?: string; number: string }
-  | { kind: 'run'; repo?: string; id: string }
+  | { kind: 'pullRequest'; repo?: string; number: string; url?: string }
+  | { kind: 'run'; repo?: string; id: string; url?: string }
   | { kind: 'workItem'; id: string }
   | { kind: 'path'; path: string; line?: string }
 
@@ -37,8 +37,8 @@ export function classify(raw: string): Reference | undefined {
     const [, repo, page, id] = GITHUB.exec(text) ?? []
     if (repo && id) {
       return page === 'pull'
-        ? { kind: 'pullRequest', repo, number: id }
-        : { kind: 'run', repo, id }
+        ? { kind: 'pullRequest', repo, number: id, url: text }
+        : { kind: 'run', repo, id, url: text }
     }
 
     return { kind: 'url', url: text }
@@ -107,13 +107,14 @@ const VSCODE = new Set(['code', 'code-insiders', 'cursor', 'windsurf', 'codium']
 const COLON = new Set(['zed', 'subl'])
 const VI = new Set(['vi', 'vim', 'nvim', 'nano', 'emacs', 'kak'])
 
+/** The command for a path; undefined when nothing here opens it safely. */
 export function fileCommand(
   path: string,
   line: string | undefined,
   isFolder: boolean,
   on: Commands,
   at: Machine,
-): string[] {
+): string[] | undefined {
   if (on.openFile) {
     return fill(on.openFile, { path, line: line ?? '1' }, at.home)
   }
@@ -122,8 +123,11 @@ export function fileCommand(
   const name = editor[0]?.split('/').at(-1) ?? ''
   const spot = line ? `${path}:${line}` : path
 
-  if (VSCODE.has(name)) return [...editor, '--goto', spot]
-  if (COLON.has(name)) return [...editor, spot]
+  // With --wait the command would last as long as the tab.
+  const direct = editor.filter(word => word !== '--wait' && word !== '-w')
+
+  if (VSCODE.has(name)) return [...direct, '--goto', spot]
+  if (COLON.has(name)) return [...direct, spot]
   if (name && at.hasTmux) {
     const jump = line && VI.has(name) ? [`+${line}`] : []
 
@@ -133,8 +137,13 @@ export function fileCommand(
   // Never plain `open`: it would run an app or a script named in a reply.
   if (at.platform === 'macos') return ['open', isFolder ? '-R' : '-t', path]
   if (at.platform === 'windows') {
-    return [isFolder ? 'explorer' : 'notepad', path]
+    // Started through the shell: run directly, Notepad would be stopped by the
+    // time limit of $.process.run, with what was typed in it.
+    const app = isFolder ? 'explorer.exe' : 'notepad.exe'
+
+    return ['rundll32', 'shell32.dll,ShellExec_RunDLL', app, path]
   }
 
-  return ['xdg-open', path]
+  // xdg-open goes by the file's type: a .jar or a .desktop would run.
+  return isFolder ? ['xdg-open', path] : undefined
 }

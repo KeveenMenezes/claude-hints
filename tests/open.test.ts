@@ -8,13 +8,15 @@ const MAC = { platform: 'macos', home: '/home/me', editor: '', hasTmux: false }
 describe('classify', () => {
   test('knows GitHub references', () => {
     const pull = { kind: 'pullRequest', repo: 'o/r', number: '7' }
-    expect(classify('https://github.com/o/r/pull/7/files')).toEqual(pull)
+    const files = 'https://github.com/o/r/pull/7/files#diff-x'
+    expect(classify(files)).toEqual({ ...pull, url: files })
     expect(classify('o/r#7')).toEqual(pull)
     expect(classify('PR #7')).toEqual({ kind: 'pullRequest', repo: undefined, number: '7' })
-    expect(classify('https://github.com/o/r/actions/runs/123')).toEqual({
+    expect(classify('https://github.com/o/r/actions/runs/123/job/4')).toEqual({
       kind: 'run',
       repo: 'o/r',
       id: '123',
+      url: 'https://github.com/o/r/actions/runs/123/job/4',
     })
   })
 
@@ -61,9 +63,20 @@ describe('commands', () => {
   test('opens a file by the editor, and never runs it', () => {
     const run = (editor: string, hasTmux = false) =>
       fileCommand('/x/a.ts', '3', false, NONE, { ...MAC, editor, hasTmux })
-    expect(run('code --wait')).toEqual(['code', '--wait', '--goto', '/x/a.ts:3'])
+    expect(run('code --wait')).toEqual(['code', '--goto', '/x/a.ts:3'])
     expect(run('/bin/nvim', true)).toEqual(['tmux', 'new-window', '/bin/nvim', '+3', '/x/a.ts'])
     expect(run('/bin/nvim')).toEqual(['open', '-t', '/x/a.ts'])
+    const windows = { ...MAC, platform: 'windows' }
+    expect(fileCommand('C:\\a b.bat', undefined, false, NONE, windows)).toEqual([
+      'rundll32',
+      'shell32.dll,ShellExec_RunDLL',
+      'notepad.exe',
+      'C:\\a b.bat',
+    ])
+    // xdg-open would run some file types, so a file is copied instead.
+    const linux = { ...MAC, platform: 'linux', editor: 'nvim' }
+    expect(fileCommand('/x/a.jar', undefined, false, NONE, linux)).toBeUndefined()
+    expect(fileCommand('/x', undefined, true, NONE, linux)).toEqual(['xdg-open', '/x'])
     expect(fileCommand('/x/A.app', undefined, true, NONE, MAC)).toEqual(['open', '-R', '/x/A.app'])
   })
 })

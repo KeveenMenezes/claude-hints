@@ -130,7 +130,10 @@ async function commandFor($: EngineInterface, value: string): Promise<string[] |
 
   const isPull = found.kind === 'pullRequest'
   const id = isPull ? found.number : found.id
-  const url = `https://github.com/${repo}/${isPull ? 'pull' : 'actions/runs'}/${id}`
+  // The address as written: it may point at a comment, a file or a job.
+  const url =
+    found.url ??
+    `https://github.com/${repo}/${isPull ? 'pull' : 'actions/runs'}/${id}`
   const template = isPull ? commands.openPullRequest : commands.openRun
 
   return template

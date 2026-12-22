@@ -53,7 +53,8 @@ decides. A text that appears twice gets one label.
 
 A file opens in `$VISUAL` or `$EDITOR`: VS Code, Cursor, Windsurf, VSCodium, Zed and Sublime Text directly, at the
 line; any other editor in a new tmux window when Claude Code runs inside tmux. Otherwise the system's text editor
-opens it.
+opens it on macOS and Windows. Linux has no such command (`xdg-open` would run some file types), so there the path is
+copied: set `openFile`.
 
 ## Options
 
@@ -70,7 +71,7 @@ Change them in `/plugin`, or with `claude plugin configure reply-hints`.
 
 A command is a program and its arguments, not a shell line: quotes group words and a leading `~/` is your home, but
 pipes and variables do nothing. The program has no terminal, so an interactive one needs something that opens a window
-or a pane for it.
+or a pane for it. It has 30 seconds to return, then it is stopped: use a command that hands the work over and exits.
 
 `shortcut` must be a key Claude Code has not bound. A chord that starts with `ctrl+x` and ends in a letter is the safe
 choice; an empty value leaves only `/hints`.

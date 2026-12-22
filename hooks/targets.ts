@@ -9,7 +9,9 @@ export type Span = {
   at: number
 }
 
-const FENCE = /^([ \t]*)(`{3,}|~{3,})([^\n]*)$/
+// A fence may open after quote marks and list bullets: `> `, `- `, `1. `.
+const FENCE =
+  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*)(`{3,}|~{3,})([^\n]*)$/
 const URL_START = /https?:\/\//gy
 const URL_BODY = /https?:\/\/[^\s<>"'`|\\]+/y
 
@@ -31,18 +33,26 @@ export function scan(markdown: string): Span[] {
     }
 
     scanProse(markdown, prose, pos, spans)
-    const indent = open[1]!
+    const prefix = open[1]!
+    const depth = prefix.split('>').length - 1
+    const width = unquote(prefix, depth)!.length
+    // A bullet on the fence's own line: a line left of it ends the item.
+    const isItem = /[^>\s]/.test(prefix.slice(prefix.lastIndexOf('>') + 1))
     const lines: string[] = []
-    const at = pos + indent.length
+    const at = pos + prefix.length
     pos = end + 1
 
     while (pos < markdown.length) {
       const stop = lineEnd(markdown, pos)
-      const line = markdown.slice(pos, stop)
-      pos = stop + 1
+      const line = unquote(markdown.slice(pos, stop), depth)
 
+      // The quote or the list item is over, and the block with it.
+      if (line === undefined) break
+      if (isItem && line.trim() && /^[ \t]*/.exec(line)![0].length < width) break
+
+      pos = stop + 1
       if (closes(line, mark)) break
-      lines.push(dedent(line, indent.length))
+      lines.push(dedent(line, width))
     }
 
     const text = lines.join('\n')
@@ -59,6 +69,19 @@ function lineEnd(text: string, from: number): number {
   const end = text.indexOf('\n', from)
 
   return end < 0 ? text.length : end
+}
+
+/** A line without its quote marks; undefined when it has fewer than `depth`. */
+function unquote(line: string, depth: number): string | undefined {
+  let rest = line
+
+  for (let i = 0; i < depth; i += 1) {
+    const mark = /^[^>]*>[ \t]?/.exec(rest)
+    if (!mark || /[^\s>\d.)*+-]/.test(mark[0])) return undefined
+    rest = rest.slice(mark[0].length)
+  }
+
+  return rest
 }
 
 function closes(line: string, mark: string): boolean {
@@ -96,22 +119,18 @@ function scanProse(md: string, from: number, to: number, out: Span[]): void {
       if (text.trim()) out.push({ kind: 'code', text, at: i + run })
       i = close + run
     } else if (c === '[') {
-      const link = /\[[^\[\]\n]*\]\(<?(https?:\/\/)/y
-      link.lastIndex = i
-      const found = link.exec(md)
+      const link = linkAt(md, i, to)
 
-      if (!found) {
+      if (!link) {
         i += 1
         continue
       }
 
-      const start = link.lastIndex - found[1]!.length
-      // Labels inside the link's text come first, as they read first.
-      const url = urlAt(md, start, to)
-      out.push({ kind: 'url', text: url, at: i })
-      const textEnd = md.indexOf('](', i)
-      scanCodeOnly(md, i + 1, textEnd, out)
-      i = start + url.length
+      // An image's label goes before its `!`.
+      const at = md[i - 1] === '!' ? i - 1 : i
+      out.push({ kind: 'url', text: link.url, at })
+      scanCodeOnly(md, i + 1, link.textEnd, out)
+      i = link.end
     } else if (c === 'h' && isUrlStart(md, i)) {
       const url = urlAt(md, i, to)
       out.push({ kind: 'url', text: url, at: md[i - 1] === '<' ? i - 1 : i })
@@ -120,6 +139,52 @@ function scanProse(md: string, from: number, to: number, out: Span[]): void {
       i += 1
     }
   }
+}
+
+type Link = { url: string; textEnd: number; end: number }
+
+/** The `[text](https://…)` that opens at `i`; its text may hold an image. */
+function linkAt(md: string, i: number, to: number): Link | undefined {
+  let depth = 0
+  let textEnd = i
+
+  for (; textEnd < to; textEnd += 1) {
+    const c = md[textEnd]
+    if (c === '\\') textEnd += 1
+    else if (c === '[') depth += 1
+    else if (c === ']' && (depth -= 1) === 0) break
+    else if (c === '\n' && /^\n[ \t]*\n/.test(md.slice(textEnd, textEnd + 200))) {
+      return undefined
+    }
+  }
+
+  const open = /\]\([ \t]*<?(?=https?:\/\/)/y
+  open.lastIndex = textEnd
+  if (textEnd >= to || !open.test(md)) return undefined
+
+  const isAngled = md[open.lastIndex - 1] === '<'
+  let url = ''
+  let parens = 0
+  let end = open.lastIndex
+
+  for (; end < to; end += 1) {
+    const c = md[end]!
+    if (/\s/.test(c) || (isAngled && c === '>')) break
+    if (c === '\\' && /[!-/:-@[-`{-~]/.test(md[end + 1] ?? '')) {
+      end += 1
+      url += md[end]
+      continue
+    }
+    if (c === '(') parens += 1
+    // The parenthesis that closes the link, not one of the address.
+    if (c === ')' && !isAngled && (parens -= 1) < 0) break
+    url += c
+  }
+
+  // What is left may be a title: `(https://a.dev "Title")`.
+  const close = /^>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/.exec(md.slice(end, to))
+
+  return close ? { url, textEnd, end: end + close[0].length } : undefined
 }
 
 function scanCodeOnly(md: string, from: number, to: number, out: Span[]): void {
@@ -240,6 +305,7 @@ export function annotate(
   return out
 }
 
+/** What a second line needs to stay in the block's quote or list item. */
 function indentAt(md: string, at: number): string {
-  return md.slice(md.lastIndexOf('\n', at - 1) + 1, at)
+  return md.slice(md.lastIndexOf('\n', at - 1) + 1, at).replace(/[^>\s]/g, ' ')
 }
