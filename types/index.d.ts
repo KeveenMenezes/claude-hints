@@ -11,6 +11,8 @@ export type HintsView = {
   typed: string
   /** True after `.`: the next label inserts instead of copying. */
   isInserting: boolean
+  /** True after `?`: the hints are listed above the prompt. */
+  isListing: boolean
 }
 
 declare module 'claude-code' {

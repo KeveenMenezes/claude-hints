@@ -8,7 +8,7 @@ const view = (...names: string[]): HintsView => ({
   hints: names.map(hint),
   sources: [],
   typed: '',
-  isInserting: false,
+  isInserting: false, isListing: false,
 })
 
 test('the letter picks the hint and its case the action', () => {

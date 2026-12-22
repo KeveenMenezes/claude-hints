@@ -7,6 +7,11 @@ export type Span = {
   text: string
   /** Where the label goes in the markdown. */
   at: number
+  /** What it takes in the markdown, marks and all. */
+  start: number
+  end: number
+  /** What a reader sees: a link's text, not its address. */
+  shown: string
 }
 
 // A fence may open after quote marks and list bullets: `> `, `- `, `1. `.
@@ -56,7 +61,16 @@ export function scan(markdown: string): Span[] {
     }
 
     const text = lines.join('\n')
-    if (text.trim()) spans.push({ kind: 'block', text, at })
+    if (text.trim()) {
+      spans.push({
+        kind: 'block',
+        text,
+        at,
+        start: at,
+        end: Math.min(pos, markdown.length),
+        shown: text,
+      })
+    }
     prose = pos
   }
 
@@ -116,8 +130,11 @@ function scanProse(md: string, from: number, to: number, out: Span[]): void {
       }
 
       const text = codeText(md, i, i + run, close)
-      if (text.trim()) out.push({ kind: 'code', text, at: i + run })
-      i = close + run
+      const end = close + run
+      if (text.trim()) {
+        out.push({ kind: 'code', text, at: i, start: i, end, shown: text })
+      }
+      i = end
     } else if (c === '[') {
       const link = linkAt(md, i, to)
 
@@ -128,13 +145,30 @@ function scanProse(md: string, from: number, to: number, out: Span[]): void {
 
       // An image's label goes before its `!`.
       const at = md[i - 1] === '!' ? i - 1 : i
-      out.push({ kind: 'url', text: link.url, at })
+      out.push({
+        kind: 'url',
+        text: link.url,
+        at,
+        start: at,
+        end: link.end,
+        shown: md.slice(i + 1, link.textEnd),
+      })
       scanCodeOnly(md, i + 1, link.textEnd, out)
       i = link.end
     } else if (c === 'h' && isUrlStart(md, i)) {
       const url = urlAt(md, i, to)
-      out.push({ kind: 'url', text: url, at: md[i - 1] === '<' ? i - 1 : i })
-      i += url.length
+      const end = i + url.length
+      const isAngled = md[i - 1] === '<' && md[end] === '>'
+      const start = isAngled ? i - 1 : i
+      out.push({
+        kind: 'url',
+        text: url,
+        at: start,
+        start,
+        end: isAngled ? end + 1 : end,
+        shown: url,
+      })
+      i = end
     } else {
       i += 1
     }
@@ -259,7 +293,11 @@ export function labels(n: number): string[] {
   return keys.flatMap(a => keys.map(b => a + b)).slice(0, n)
 }
 
-/** The hints of some replies, oldest first, each text once. */
+/**
+ * The hints of some replies in reading order, each text once.
+ *
+ * The easy letters go to the end, next to the prompt.
+ */
 export function hintsOf(replies: readonly string[]): Hint[] {
   const seen = new Map<string, HintKind>()
 
@@ -269,37 +307,46 @@ export function hintsOf(replies: readonly string[]): Hint[] {
     }
   }
 
-  const names = labels(seen.size)
+  const names = labels(seen.size).reverse()
 
   return [...seen]
-    .slice(0, names.length)
+    .slice(-names.length)
     .map(([text, kind], i) => ({ label: names[i]!, kind, text }))
 }
 
-/** The markdown with each hint's label drawn in it: `[a]`, or `[+a]` to insert. */
-export function annotate(
-  markdown: string,
+/** What each span's label shows, for the spans that have one now. */
+export function tagsOf(
+  spans: readonly Span[],
   hints: readonly Hint[],
   typed = '',
   isInserting = false,
-): string {
-  const labelOf = new Map(hints.map(hint => [hint.text, hint.label]))
-  const spans = scan(markdown).sort((a, b) => b.at - a.at)
+): Map<Span, string> {
+  const left = new Map(hints.map(hint => [hint.text, hint.label]))
+  const tags = new Map<Span, string>()
+
+  for (const span of spans) {
+    const label = left.get(span.text)
+    // A repeated text is labeled where it comes first.
+    left.delete(span.text)
+    if (!label?.startsWith(typed)) continue
+
+    tags.set(span, (isInserting ? '+' : '') + label.slice(typed.length))
+  }
+
+  return tags
+}
+
+/** The markdown with the labels written in it, as plain text: `[a]`. */
+export function annotate(markdown: string, tags: ReadonlyMap<Span, string>): string {
   let out = markdown
 
-  for (const { kind, text, at } of spans) {
-    const label = labelOf.get(text)
-    if (label === undefined || !label.startsWith(typed)) continue
-
-    const tag = `[${isInserting ? '+' : ''}${label}]`
-    // Inside a code span the label shares its color and can break no markdown.
-    const mark =
-      kind === 'code'
-        ? `${tag} `
-        : kind === 'url'
-          ? `\`${tag}\` `
-          : `\`${tag}\`\n${indentAt(markdown, at)}`
-    out = out.slice(0, at) + mark + out.slice(at)
+  for (const [{ kind, at }, tag] of [...tags].sort(([a], [b]) => b.at - a.at)) {
+    // Escaped: `- [x] ` would be a checkbox.
+    const mark = `\\[${tag}\\]`
+    out =
+      out.slice(0, at) +
+      (kind === 'block' ? `${mark}\n${indentAt(markdown, at)}` : `${mark} `) +
+      out.slice(at)
   }
 
   return out

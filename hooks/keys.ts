@@ -18,11 +18,15 @@ export function stepOf(view: HintsView, e: Key): Step {
     return { do: 'show', view: { ...view, typed: '', isInserting: false } }
   }
 
-  // Arrows, Tab and Enter walk and press the list; chords are the engine's.
+  // Arrows, Tab and Enter are the prompt's; chords are the engine's.
   if (e.ctrl || e.meta || [...e.key].length !== 1) return { do: 'pass' }
 
   if (e.key === '.' && !view.typed) {
     return { do: 'show', view: { ...view, isInserting: !view.isInserting } }
+  }
+
+  if (e.key === '?') {
+    return { do: 'show', view: { ...view, isListing: !view.isListing } }
   }
 
   const letter = e.key.toLowerCase()

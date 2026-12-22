@@ -6,12 +6,19 @@ import { spelled, stepOf } from './keys'
 import type { Action } from './keys'
 import { classify, fileCommand, fill, repoOf, resolvePath, urlCommand } from './open'
 import type { Commands, Machine } from './open'
-import { annotate, hintsOf } from './targets'
+import { partsOf } from './draw'
+import type { Line, Run } from './draw'
+import { hintsOf } from './targets'
 
-const NAME = 'reply-hints'
-const OFF: HintsView = { hints: [], sources: [], typed: '', isInserting: false }
+const OFF: HintsView = {
+  hints: [],
+  sources: [],
+  typed: '',
+  isInserting: false,
+  isListing: false,
+}
 const view = atom({ plugin: 'reply-hints', key: 'view' } as const, OFF, {
-  shape: 'view-1',
+  shape: 'view-2',
 })
 
 // The keys are answered from here: a hook on every keystroke at the prompt
@@ -32,9 +39,7 @@ async function show($: EngineInterface, next: HintsView): Promise<void> {
 }
 
 async function hide($: EngineInterface): Promise<void> {
-  if (current.hints.length === 0) return
-  await show($, OFF)
-  await $.ui.close({ id: NAME })
+  if (current.hints.length > 0) await show($, OFF)
 }
 
 /** Shows the hints of the last `n` replies; says why when there are none. */
@@ -50,13 +55,6 @@ async function start($: EngineInterface, n: number): Promise<string | undefined>
   if (hints.length === 0) return 'Nothing to hint in the last reply.'
 
   await show($, { ...OFF, hints, sources })
-  await $.ui.open({
-    id: NAME,
-    title: 'Hints',
-    focus: true,
-    closeOnEscape: true,
-    rows: Math.min(hints.length + 1, 14),
-  })
 
   return undefined
 }
@@ -152,7 +150,7 @@ function press($: EngineInterface, e: UiKeyInput): boolean {
   const step = stepOf(current, e)
 
   // Enter at the prompt sends the draft: the hints are over.
-  const isSent = e.component === 'Prompt' && e.key === 'return'
+  const isSent = e.key === 'return'
 
   if (step.do === 'cancel' || isSent) void hide($)
   else if (step.do === 'show') void show($, step.view)
@@ -164,6 +162,7 @@ function press($: EngineInterface, e: UiKeyInput): boolean {
 export const register: Register = (on, options) => {
   const text = (key: string) => String(options[key] ?? '').trim()
   const shortcut = text('shortcut')
+  const labelColor = text('labelColor') || 'warning'
   commands = {
     openUrl: text('openUrl'),
     openFile: text('openFile'),
@@ -198,18 +197,6 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('ui.close', async ($, e, next) => {
-    const closed = await next(e)
-    if (e.id === NAME && current.hints.length > 0) await show($, OFF)
-
-    return closed
-  })
-
-  on('ui.key', { component: 'Pane', requestId: NAME }, ($, e, next) =>
-    current.hints.length > 0 && press($, e) ? {} : next(e),
-  )
-
-  // A pane gets no focus over a draft, so the prompt's keys count as well.
   on('ui.key', { component: 'Prompt' }, ($, e, next) => {
     if (current.hints.length > 0) return press($, e) ? {} : next(e)
     if (!shortcut || spelled(e) !== shortcut) return next(e)
@@ -229,37 +216,91 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    return next({
-      ...e,
-      props: {
-        ...e.props,
-        text: annotate(e.props.text, hints, typed, isInserting),
-      },
-    })
+    const { Box, Markdown, Text } = $.ui.resolve(e)
+    const chip = (tag: string) => (
+      <Text backgroundColor={labelColor} color="inverseText" bold>
+        {` ${tag} `}
+      </Text>
+    )
+    const run = (one: Run) => {
+      const { text, tag, isCode, isLink, ...style } = one
+      const drawn = (
+        <Text
+          {...style}
+          underline={isLink}
+          dimColor={!tag}
+          color={tag && isCode ? 'permission' : undefined}
+        >
+          {text}
+        </Text>
+      )
+
+      return tag ? <Text>{chip(tag)} {drawn}</Text> : drawn
+    }
+    const line = ({ lead, runs }: Line) => (
+      <Box>
+        {lead ? <Text dimColor>{lead}</Text> : null}
+        <Box flexShrink={1}>
+          <Text>{runs.length > 0 ? runs.map(run) : ' '}</Text>
+        </Box>
+      </Box>
+    )
+
+    return (
+      <Box marginTop={1}>
+        <Text>{e.props.isFirstOfReply ? '⏺ ' : '  '}</Text>
+        <Box flexShrink={1}>
+          <Box flexDirection="column" gap={1}>
+            {partsOf(e.props.text, hints, typed, isInserting).map(part =>
+              part.as === 'markdown' ? (
+                <Markdown text={part.text} dimColor={part.isDim} />
+              ) : part.as === 'block' ? (
+                <Box gap={1}>
+                  {chip(part.tag)}
+                  <Box flexShrink={1}>
+                    <Markdown text={part.text} />
+                  </Box>
+                </Box>
+              ) : (
+                <Box flexDirection="column">{part.lines.map(line)}</Box>
+              ),
+            )}
+          </Box>
+        </Box>
+      </Box>
+    )
   })
 
-  on('ui.render', { component: 'Pane', requestId: NAME }, async ($, e) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const { hints, typed, isInserting, isListing } = await read($, view)
+    if (hints.length === 0 || e.props.hasSurvey) return next(e)
+
     const { Box, Button, Text } = $.ui.resolve(e)
-    const { hints, typed, isInserting } = await read($, view)
-    const room = Math.max(10, e.props.bodyColumns - 14)
+    const room = Math.max(10, e.props.bodyColumns - 16)
+    const keys = isInserting
+      ? 'letter inserts · backspace back · esc'
+      : 'a copies · A opens · .a inserts · ? list · esc'
 
     return (
       <Box flexDirection="column">
-        <Text dimColor>
-          {isInserting
-            ? 'letter inserts · backspace goes back · esc cancels'
-            : 'letter copies · CAPITAL opens · . then letter inserts · esc cancels'}
+        {isListing
+          ? hints
+              .filter(hint => hint.label.startsWith(typed))
+              .map(hint => (
+                <Button
+                  key={hint.label}
+                  plain
+                  label={`${hint.label.padEnd(3)} ${hint.kind.padEnd(6)} ${short(hint.text, room)}`}
+                  onPress={() => act($, hint, isInserting ? 'insert' : 'copy')}
+                />
+              ))
+          : null}
+        <Text>
+          <Text backgroundColor={labelColor} color="inverseText" bold>
+            {isInserting ? ' INSERT ' : ' HINTS '}
+          </Text>
+          <Text dimColor>{` ${typed ? `${typed}… · ` : ''}${keys}`}</Text>
         </Text>
-        {hints
-          .filter(hint => hint.label.startsWith(typed))
-          .map(hint => (
-            <Button
-              key={hint.label}
-              plain
-              label={`${hint.label}  ${hint.kind.padEnd(5)}  ${short(hint.text, room)}`}
-              onPress={() => act($, hint, 'copy')}
-            />
-          ))}
       </Box>
     )
   })

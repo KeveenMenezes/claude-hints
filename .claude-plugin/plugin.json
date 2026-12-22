@@ -15,6 +15,12 @@
       "description": "Key that shows the hints from the prompt, keeping your draft. A ctrl+x chord ending in a letter works best. Empty turns it off.",
       "default": "ctrl+x j"
     },
+    "labelColor": {
+      "type": "string",
+      "title": "Label color",
+      "description": "Background of the letters: a theme color (warning, success, claude), a terminal color (yellow) or hex (#ff9e3b).",
+      "default": "warning"
+    },
     "openUrl": {
       "type": "string",
       "title": "Open a URL with",

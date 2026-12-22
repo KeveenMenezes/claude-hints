@@ -3,16 +3,17 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 const REPLY = 'Run `ls -la`:\n\n```sh\necho hi\n```\n\nSee https://a.dev/x'
-const PANE = {
+const BAND = {
   plugin: 'reply-hints',
-  component: 'Pane',
-  requestId: 'reply-hints',
+  component: 'AbovePrompt',
+  requestId: 'band',
   surface: 'terminal',
   props: {
-    title: 'Hints',
-    isFocused: true,
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 20,
     bodyColumns: 80,
-    placement: 'dock',
     scroll: { offset: 0, bodyRows: 20 },
     view: {},
   },
@@ -58,43 +59,34 @@ function engine(on: On) {
 
 const run = ($: Engine, args = '') =>
   $.command.run({ command: 'hints', args } as never)
-test('labels the last reply and lists the hints', async ($, on) => {
+const reply = ($: Engine, text: string) =>
+  $.ui.mount({
+    plugin: 'reply-hints',
+    component: 'AssistantMessage',
+    requestId: text,
+    surface: 'terminal',
+    props: { text, isFirstOfReply: true },
+  })
+
+test('labels the last reply alone and says the keys', async ($, on) => {
   engine(on)
   await run($)
-  const pane = await $.ui.mount(PANE)
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(3)
-  const reply = await $.ui.mount({
-    plugin: 'reply-hints',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    surface: 'terminal',
-    props: { text: REPLY, isFirstOfReply: true },
-  })
-  expect((await reply.find({ type: 'Text' }))?.text).toContain('`[a] ls -la`')
-  const old = await $.ui.mount({
-    plugin: 'reply-hints',
-    component: 'AssistantMessage',
-    requestId: 'm0',
-    surface: 'terminal',
-    props: { text: 'Old `one`', isFirstOfReply: true },
-  })
+  const band = await $.ui.mount(BAND)
+  expect(await band.find({ type: 'Text', text: /HINTS/ })).toBeTruthy()
+  expect(await band.findAll({ type: 'Button' })).toHaveLength(0)
+  const last = await reply($, REPLY)
+  for (const tag of ['a', 's', 'd']) {
+    expect(await last.find({ type: 'Text', text: ` ${tag} ` })).toBeTruthy()
+  }
+  const old = await reply($, 'Old `one`')
   expect((await old.find({ type: 'Text' }))?.text).toBe('Old `one`')
-})
-
-test('pressing a row copies its text and ends the hints', async ($, on) => {
-  const seen = engine(on)
-  await run($)
-  const pane = await $.ui.mount(PANE)
-  await pane.press({ key: 's' })
-  expect(seen.copied).toEqual(['echo hi'])
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(0)
 })
 
 test('a new prompt ends the hints', async ($, on) => {
   engine(on)
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   await run($)
-  const pane = await $.ui.mount(PANE)
+  const last = await reply($, REPLY)
   await $.prompt.submit({ text: 'next' } as never)
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(0)
+  expect((await last.find({ type: 'Text' }))?.text).toBe(REPLY)
 })

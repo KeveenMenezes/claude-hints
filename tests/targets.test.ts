@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { annotate, hintsOf, labels, scan } from '../hooks/targets'
+import type { Hint } from '../types'
+import { annotate, hintsOf, labels, scan, tagsOf } from '../hooks/targets'
 
 const found = (md: string) => scan(md).map(({ kind, text }) => [kind, text])
 
@@ -94,28 +95,34 @@ describe('labels', () => {
   })
 })
 
+const draw = (md: string, typed = '', isInserting = false, hints = hintsOf([md])) =>
+  annotate(md, tagsOf(scan(md), hints, typed, isInserting))
+
 describe('annotate', () => {
   const md = 'Run `ls`, **`x`** and https://a.dev\n\n- y\n  ```\n  z\n  ```'
 
-  test('draws each label in place', () => {
-    expect(annotate(md, hintsOf([md]))).toBe(
-      'Run `[a] ls`, **`[s] x`** and `[d]` https://a.dev\n\n- y\n  `[f]`\n  ```\n  z\n  ```',
+  test('writes each label in place, the easy letters last', () => {
+    expect(draw(md)).toBe(
+      'Run \\[f\\] `ls`, **\\[d\\] `x`** and \\[s\\] https://a.dev\n\n- y\n  \\[a\\]\n  ```\n  z\n  ```',
     )
   })
 
-  test('keeps a labeled block in its list item or quote', () => {
-    const draw = (md: string) => annotate(md, hintsOf([md]))
-    expect(draw('1. ```sh\n   ls\n   ```')).toBe('1. `[a]`\n   ```sh\n   ls\n   ```')
-    expect(draw('> ```\n> ls\n> ```')).toBe('> `[a]`\n> ```\n> ls\n> ```')
-    expect(draw('![i](https://x.dev/i)')).toBe('`[a]` ![i](https://x.dev/i)')
+  test('labels a repeated text once', () => {
+    expect(draw('`x` `x`')).toBe('\\[a\\] `x` `x`')
   })
 
-  test('keeps only the labels the typed letter starts', () => {
-    const hints = [
+  test('keeps a labeled block in its list item or quote', () => {
+    expect(draw('1. ```sh\n   ls\n   ```')).toBe('1. \\[a\\]\n   ```sh\n   ls\n   ```')
+    expect(draw('> ```\n> ls\n> ```')).toBe('> \\[a\\]\n> ```\n> ls\n> ```')
+    expect(draw('![i](https://x.dev/i)')).toBe('\\[a\\] ![i](https://x.dev/i)')
+  })
+
+  test('shows the letter still to type', () => {
+    const hints: Hint[] = [
       { label: 'aa', kind: 'code', text: 'ls' },
-      { label: 'sa', kind: 'code', text: 'x' },
-    ] as const
-    expect(annotate('`ls` `x`', hints, 's')).toBe('`ls` `[sa] x`')
-    expect(annotate('`x`', hints, '', true)).toBe('`[+sa] x`')
+      { label: 'sd', kind: 'code', text: 'x' },
+    ]
+    expect(draw('`ls` `x`', 's', false, hints)).toBe('`ls` \\[d\\] `x`')
+    expect(draw('`x`', '', true, hints)).toBe('\\[+sd\\] `x`')
   })
 })
